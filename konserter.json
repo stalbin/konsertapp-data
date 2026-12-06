@@ -24,6 +24,19 @@
     "extra": {}
   },
   {
+    "forening": "Halmstad",
+    "titel": "Kulturhuset Najaden",
+    "datum": "2027-01-14",
+    "tid": "19:00",
+    "lokal": "kl. 19:00",
+    "pris": null,
+    "lank": "https://www.halmstadskonsertforening.se/ekonomi/",
+    "festival": null,
+    "extra": {
+      "biljetter": "https://nortic.se/ticket/organizer/1595"
+    }
+  },
+  {
     "forening": "Falkenberg",
     "titel": "Albert Dahllöf – Pianorecital",
     "datum": "2027-01-16",
@@ -33,6 +46,19 @@
     "lank": "https://www.falkenbergskonsertforening.se/program-26-27/7/7.html",
     "festival": null,
     "extra": {}
+  },
+  {
+    "forening": "Halmstad",
+    "titel": "Kulturhuset Najaden, foajéscenen",
+    "datum": "2027-02-03",
+    "tid": "19:00",
+    "lokal": "kl. 19:00",
+    "pris": null,
+    "lank": "https://www.halmstadskonsertforening.se/ekonomi/",
+    "festival": null,
+    "extra": {
+      "biljetter": "https://nortic.se/ticket/organizer/1595"
+    }
   },
   {
     "forening": "Falkenberg",
@@ -68,6 +94,19 @@
     "extra": {}
   },
   {
+    "forening": "Halmstad",
+    "titel": "Kulturhuset Najaden",
+    "datum": "2027-02-17",
+    "tid": "19:00",
+    "lokal": "kl. 19:00",
+    "pris": null,
+    "lank": "https://www.halmstadskonsertforening.se/ekonomi/",
+    "festival": null,
+    "extra": {
+      "biljetter": "https://nortic.se/ticket/organizer/1595"
+    }
+  },
+  {
     "forening": "Falkenberg",
     "titel": "Göran Söllscher (gitarr) – Musik av Villa-Lobos, Bach, Pärt och Ponce.",
     "datum": "2027-02-20",
@@ -101,6 +140,32 @@
     "extra": {}
   },
   {
+    "forening": "Halmstad",
+    "titel": "Kulturhuset Najaden",
+    "datum": "2027-03-09",
+    "tid": "19:00",
+    "lokal": "kl.19:00",
+    "pris": null,
+    "lank": "https://www.halmstadskonsertforening.se/ekonomi/",
+    "festival": null,
+    "extra": {
+      "biljetter": "https://nortic.se/ticket/organizer/1595"
+    }
+  },
+  {
+    "forening": "Halmstad",
+    "titel": "Kulturhuset Najaden",
+    "datum": "2027-03-13",
+    "tid": "16:00",
+    "lokal": "kl. 16:00",
+    "pris": null,
+    "lank": "https://www.halmstadskonsertforening.se/ekonomi/",
+    "festival": null,
+    "extra": {
+      "biljetter": "https://nortic.se/ticket/organizer/1595"
+    }
+  },
+  {
     "forening": "Laholm",
     "titel": "Yura Lee/ Julia Hamos/ Kristina Winiarski",
     "datum": "2027-03-14",
@@ -121,6 +186,32 @@
     "lank": "https://www.falkenbergskonsertforening.se/program-26-27/11/11.html",
     "festival": null,
     "extra": {}
+  },
+  {
+    "forening": "Halmstad",
+    "titel": "Kulturhuset Najaden",
+    "datum": "2027-03-21",
+    "tid": "16:00",
+    "lokal": "kl 16:00",
+    "pris": null,
+    "lank": "https://www.halmstadskonsertforening.se/ekonomi/",
+    "festival": null,
+    "extra": {
+      "biljetter": "https://nortic.se/ticket/organizer/1595"
+    }
+  },
+  {
+    "forening": "Halmstad",
+    "titel": "Kulturhuset Najaden",
+    "datum": "2027-04-03",
+    "tid": "16:00",
+    "lokal": "kl. 16:00",
+    "pris": null,
+    "lank": "https://www.halmstadskonsertforening.se/ekonomi/",
+    "festival": null,
+    "extra": {
+      "biljetter": "https://nortic.se/ticket/organizer/1595"
+    }
   },
   {
     "forening": "Varberg",
