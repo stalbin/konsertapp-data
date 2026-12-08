@@ -340,17 +340,22 @@ def halmstad() -> list[Konsert]:
             if key in seen:
                 continue
             seen.add(key)
-            # Lokal: text efter året på samma rad, eller nästa rad
+            # Lokal: text efter året på samma rad ('tis 8 dec kl 15:00 2026 Biograf Röda Kvarn'),
+            # annars nästa rad ('torsdag 14 januari 2027 kl. 19:00' / 'Kulturhuset Najaden').
             after = re.split(r"\b20\d{2}\b", ln, maxsplit=1)
-            lokal = clean(after[1]).strip(",–- ") if len(after) > 1 else ""
+            rest = after[1] if len(after) > 1 else ""
+            rest = re.sub(r"\bkl\.?\s*\d{1,2}[:.]\d{2}", "", rest, flags=re.I)
+            lokal = clean(rest).strip(",–- ")
+            if not lokal and i + 1 < len(lines):
+                nxt = lines[i + 1]
+                if re.search(r"biograf|kyrka|teater|sal|hus|najaden|scen|aula", nxt, re.I) and len(nxt) < 60:
+                    lokal = nxt
             # Titel: närmaste rad efter datumraden som inte är lokal/datum
             titel = None
             for nxt in lines[i + 1:i + 5]:
                 if nxt != lokal and not DATE_RE.search(nxt) and len(nxt) > 3:
                     titel = nxt
                     break
-            if not lokal and i + 1 < len(lines) and re.search(r"biograf|kyrka|teater|sal|hus", lines[i + 1], re.I):
-                lokal = lines[i + 1]
             log("halmstad rad:", lines[max(0, i - 1):i + 4])
             out.append(Konsert("Halmstad", titel or "(okänd titel)", d.isoformat(), tid,
                                lokal or None, lank=url,
