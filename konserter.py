@@ -230,8 +230,14 @@ def varberg_fallback(base: str, soup: BeautifulSoup) -> list[Konsert]:
         if idx is None:
             log("varberg: hittade inte titeln på sidan:", titel)
             continue
-        hits.append((idx, titel, it.get("link"), it.get("content", {}).get("rendered", "")))
-    hits.sort()
+        hits.append((idx, it.get("date", ""), titel, it.get("link"), it.get("content", {}).get("rendered", "")))
+    # Samma titel finns ofta från flera år (trettondagskonsert, -2, -3 ...) och hittar då samma rad.
+    # Behåll bara den senast skapade posten för varje rad, annars kan länken gå till förra årets sida.
+    senaste = {}
+    for h in hits:
+        if h[0] not in senaste or h[1] > senaste[h[0]][1]:
+            senaste[h[0]] = h
+    hits = sorted((idx, titel, link, content) for idx, _, titel, link, content in senaste.values())
     if not hits:
         return []
 
