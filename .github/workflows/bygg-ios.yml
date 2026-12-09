@@ -1,0 +1,191 @@
+# Bygger iPhone-appen Konserter i Halland på en Mac hos GitHub, med den senaste konserter.json inbyggd, och tar skärmbilder i simulatorn.
+# Startas för hand: Actions → "Bygg iOS-appen" → Run workflow.
+# Färdiga filer under körningen, "Artifacts": ios-skarmbilder (butik/: App Store-bilder i 6,9", butik-medium/: 6,3") och ios-simulator-app.
+# Koden hämtas från det privata repot stalbin/konsertapp (mappen ios/) med CODE_DEPLOY_KEY.
+# Sist signeras appen och laddas upp till TestFlight (kan stängas av när bygget startas). Det kräver secrets i det här
+# repot: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (App Store Connect API-nyckel, Team Key med rollen Admin) och ASC_TEAM_ID.
+# Byggnumret är körningens nummer.
+name: Bygg iOS-appen
+
+on:
+  workflow_dispatch:
+    inputs:
+      testflight:
+        description: "Ladda upp till TestFlight"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  bygg:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Hämta koden
+        uses: actions/checkout@v4
+        with:
+          repository: stalbin/konsertapp
+          ssh-key: ${{ secrets.CODE_DEPLOY_KEY }}
+          path: kod
+
+      - name: Välj Xcode 26 eller senare
+        working-directory: kod/ios
+        run: |
+          # App Store Connect tar bara emot appar byggda med iOS 26 SDK eller senare (Xcode 27 från april 2027).
+          # Den nyaste installerade Xcode-versionen väljs (inte betaversioner).
+          X=$(ls -d /Applications/Xcode_*.app 2>/dev/null | grep -E '/Xcode_[0-9]+(\.[0-9]+)*\.app$' | sort -V | tail -1)
+          if [ -n "$X" ]; then sudo xcode-select -s "$X/Contents/Developer"; fi
+          xcodebuild -version
+          V=$(xcodebuild -version | awk 'NR==1 {print $2}' | cut -d. -f1)
+          [ "$V" -ge 26 ] || { echo "Xcode $V är för gammal: App Store Connect kräver Xcode 26 eller senare"; exit 1; }
+
+      - name: Senaste datan in i appen
+        run: cp konserter.json kod/ios/KonserterHalland/konserter.json
+
+      - name: Skapa Xcode-projektet
+        working-directory: kod/ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          xcodebuild -version
+
+      - name: Bygg för simulatorn
+        working-directory: kod/ios
+        run: |
+          set -o pipefail
+          xcodebuild -project KonserterHalland.xcodeproj -scheme KonserterHalland -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build 2>&1 \
+            | grep -vE '^(note:|\s*$)' | tail -n 200
+
+      - name: Skärmbilder i simulatorn
+        working-directory: kod/ios
+        run: |
+          # App Store kräver 6,9-tumsbilder (1320×2868): iPhone 17 Pro Max eller 16 Pro Max, med senaste iOS
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, re, sys
+          d = json.load(sys.stdin)["devices"]
+          def ver(k):
+              return [int(x) for x in re.findall(r"\d+", k.split("iOS")[-1])] if "iOS" in k else []
+          phones = [(ver(k), x["name"], x["udid"]) for k, v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")]
+          for want in ("iPhone 17 Pro Max", "iPhone 16 Pro Max"):
+              hit = sorted(p for p in phones if p[1] == want)
+              if hit:
+                  print(hit[-1][2]); print(hit[-1][1], hit[-1][0], file=sys.stderr); break
+          else:
+              sys.exit("Ingen iPhone 17/16 Pro Max-simulator: " + ", ".join(sorted({p[1] for p in phones})))')
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b > /dev/null
+          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 \
+            --cellularMode active --cellularBars 4 --wifiBars 3 || true
+          xcrun simctl spawn "$UDID" defaults write -g AppleLanguages -array sv
+          xcrun simctl spawn "$UDID" defaults write -g AppleLocale sv_SE
+          xcrun simctl install "$UDID" build/Build/Products/Release-iphonesimulator/KonserterHalland.app
+          mkdir -p skarmbilder/butik
+          # iOS visar egna notiser strax efter första starten (t.ex. om Apple Intelligence); vänta ut dem
+          xcrun simctl launch "$UDID" se.konsertforeningarna.halland -screenshots
+          sleep 90
+          shoot() {  # shoot <fil> <sekunder> [fler startflaggor]
+            F=$1; W=$2; shift 2
+            xcrun simctl terminate "$UDID" se.konsertforeningarna.halland || true
+            xcrun simctl launch "$UDID" se.konsertforeningarna.halland -screenshots "$@"
+            sleep "$W"
+            xcrun simctl io "$UDID" screenshot "skarmbilder/$F.png"
+          }
+          # Butikssidan: listan, en förening och mörkt läge (-screenshots visar bara den inbyggda listan, utan nät)
+          shoot butik/1-lista 15
+          shoot butik/2-forening 12 -forening Halmstad
+          xcrun simctl ui "$UDID" appearance dark
+          shoot butik/3-morkt 12
+          xcrun simctl ui "$UDID" appearance light
+          # 6,3-tum (1206×2622) skalas ner från 6,9-tum, samma proportioner
+          mkdir -p skarmbilder/butik-medium
+          for f in skarmbilder/butik/*.png; do
+            sips -z 2622 1206 "$f" --out "skarmbilder/butik-medium/$(basename "$f")" > /dev/null
+          done
+          for f in skarmbilder/*/*.png; do
+            echo "$f $(sips -g pixelWidth -g pixelHeight "$f" | awk '/pixel/ {printf "%s ", $2}')"
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-skarmbilder
+          path: kod/ios/skarmbilder/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Signera och ladda upp till TestFlight
+        if: success() && inputs.testflight
+        working-directory: kod/ios
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          TEAM_ID: ${{ secrets.ASC_TEAM_ID }}
+        run: |
+          # Blanksteg och radbrytningar som följt med när värdena klistrades in tas bort
+          ASC_KEY_ID=$(printf '%s' "$ASC_KEY_ID" | tr -d '[:space:]')
+          ASC_ISSUER_ID=$(printf '%s' "$ASC_ISSUER_ID" | tr -d '[:space:]')
+          TEAM_ID=$(printf '%s' "$TEAM_ID" | tr -d '[:space:]')
+          echo "Längder: ASC_KEY_ID ${#ASC_KEY_ID} (ska vara 10), ASC_ISSUER_ID ${#ASC_ISSUER_ID} (36), ASC_TEAM_ID ${#TEAM_ID} (10)"
+          for v in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 TEAM_ID; do
+            [ -n "${!v}" ] || { echo "::error::Secret saknas i det här repot: $v"; exit 1; }
+          done
+          KEY="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
+          # Nyckeln skrivs om till en korrekt PEM-fil, även om radbrytningarna försvann när den klistrades in som secret.
+          # Bara längd och form skrivs i loggen, aldrig själva nyckeln.
+          python3 - "$KEY" <<'PY'
+          import base64, os, re, sys
+          raw = os.environ["ASC_KEY_P8"].replace("\r", "").replace("\\n", "\n")
+          has_begin, has_end = "BEGIN PRIVATE KEY" in raw, "END PRIVATE KEY" in raw
+          body = re.sub(r"-----(BEGIN|END)[A-Z ]*-----", "", raw)
+          body = re.sub(r"[^A-Za-z0-9+/=]", "", body)
+          print(f"ASC_KEY_P8: {len(raw)} tecken, {raw.count(chr(10)) + 1} rader, BEGIN-rad: {has_begin}, END-rad: {has_end}, "
+                f"{len(body)} base64-tecken")
+          try:
+              der = base64.b64decode(body, validate=True)
+          except Exception as e:
+              sys.exit(f"::error::ASC_KEY_P8 är inte giltig base64 ({type(e).__name__}). Klistra in hela .p8-filen igen.")
+          if not der.startswith(b"\x30") or len(der) < 100:
+              sys.exit(f"::error::ASC_KEY_P8 ser inte ut som en privat nyckel ({len(der)} byte). Klistra in hela .p8-filen igen.")
+          lines = [body[i:i + 64] for i in range(0, len(body), 64)]
+          open(sys.argv[1], "w").write("-----BEGIN PRIVATE KEY-----\n" + "\n".join(lines) + "\n-----END PRIVATE KEY-----\n")
+          PY
+          trap 'rm -f "$KEY"' EXIT
+          AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          set -o pipefail
+          # Arkivet byggs osignerat: automatisk signering vid arkivering kräver en utvecklingsprofil och därmed en
+          # registrerad telefon. Exporten nedan signerar med Apples molnhanterade distributionscertifikat.
+          xcodebuild archive -project KonserterHalland.xcodeproj -scheme KonserterHalland -configuration Release \
+            -destination "generic/platform=iOS" -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            DEVELOPMENT_TEAM="$TEAM_ID" CURRENT_PROJECT_VERSION="${{ github.run_number }}" CODE_SIGNING_ALLOWED=NO 2>&1 | tee archive.log | grep -E "error:|\*\*" \
+            || { tail -40 archive.log; exit 1; }
+          cat > "$RUNNER_TEMP/export.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          EOF
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export.plist" \
+            -exportPath "$RUNNER_TEMP/export" "${AUTH[@]}" 2>&1 | tee export.log | grep -E "error|Upload|\*\*" \
+            || { tail -40 export.log; exit 1; }
+          echo "Uppladdat bygge ${{ github.run_number }}. Det syns i TestFlight efter Apples behandling (oftast 5–30 minuter)."
+
+      - name: Packa simulatorappen
+        working-directory: kod/ios/build/Build/Products/Release-iphonesimulator
+        run: zip -qr "$GITHUB_WORKSPACE/KonserterHalland-simulator.zip" KonserterHalland.app
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-simulator-app
+          path: KonserterHalland-simulator.zip
+          retention-days: 7
