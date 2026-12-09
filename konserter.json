@@ -1,18 +1,5 @@
 [
   {
-    "forening": "Halmstad",
-    "titel": "Mozarts Trollflöjten",
-    "datum": "2026-12-08",
-    "tid": "15:00",
-    "lokal": "Biograf Röda Kvarn i Halmstad",
-    "pris": null,
-    "lank": "https://www.halmstadskonsertforening.se/",
-    "festival": null,
-    "extra": {
-      "biljetter": "https://nortic.se/ticket/show/362022"
-    }
-  },
-  {
     "forening": "Varberg",
     "titel": "Trettondagskonsert",
     "datum": "2027-01-06",
