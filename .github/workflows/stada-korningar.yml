@@ -1,0 +1,39 @@
+# Tar bort gamla körningar så att bara de tre senaste av varje arbetsflöde finns kvar (deras artefakter försvinner med dem).
+# Körs automatiskt när något av de andra arbetsflödena är klart, varje natt och för hand (Actions → "Städa körningar").
+name: Städa körningar
+
+on:
+  workflow_run:
+    workflows: ["Bygg iOS-appen", "Kompilera Android-appen", "Hämta konserter"]
+    types: [completed]
+  schedule:
+    - cron: "47 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+concurrency:
+  group: stada-korningar
+
+jobs:
+  stada:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Behåll de tre senaste körningarna per arbetsflöde
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BEHALL: 3
+        run: |
+          for wf in $(gh api "repos/$REPO/actions/workflows" --jq '.workflows[].id'); do
+            # Nyaste först; bara avslutade körningar tas bort (inte den som pågår)
+            gh api --paginate "repos/$REPO/actions/workflows/$wf/runs?per_page=100" \
+              --jq '.workflow_runs[] | [.id, .status] | @tsv' |
+            tail -n +$((BEHALL + 1)) | while IFS=$'\t' read -r id status; do
+              if [ "$status" = "completed" ]; then
+                echo "Tar bort körning $id"
+                gh api -X DELETE "repos/$REPO/actions/runs/$id" || true
+              fi
+            done
+          done
