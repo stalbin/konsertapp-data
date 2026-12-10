@@ -1,0 +1,37 @@
+# Kompilerar Android-appen Konserter i Halland hos GitHub (debug, osignerad) för att kontrollera att koden bygger.
+# Startas för hand: Actions → "Kompilera Android-appen" → Run workflow. Den osignerade APK:n finns under "Artifacts".
+# Den signerade versionen till Google Play byggs som förut i Android Studio med uppladdningsnyckeln.
+# Koden hämtas från det privata repot stalbin/konsertapp med CODE_DEPLOY_KEY.
+name: Kompilera Android-appen
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  kompilera:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Hämta koden
+        uses: actions/checkout@v4
+        with:
+          repository: stalbin/konsertapp
+          ssh-key: ${{ secrets.CODE_DEPLOY_KEY }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Kompilera
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
