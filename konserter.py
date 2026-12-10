@@ -61,6 +61,7 @@ class Konsert:
     lank: str | None = None
     festival: str | None = None
     extra: dict = field(default_factory=dict)
+    beskrivning: str | None = None   # texten bakom "Läs mer" i appen; stycken skilda med \n
 
 
 # ---------- hjälpfunktioner ----------
@@ -90,6 +91,45 @@ def clean(s: str) -> str:
 
 def text_lines(node) -> list[str]:
     return [clean(t) for t in node.get_text("\n").split("\n") if clean(t)]
+
+
+BLOCK_TAGS = ["p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "li", "ul", "ol", "tr", "table",
+              "section", "article", "blockquote", "figure", "figcaption", "header", "footer"]
+STYCKE = "\u2029"
+BILJETT_RE = re.compile(r"\[\[BILJETT:(\S+?)\]\]")
+
+
+def block_lines(node, biljett=None) -> list[str]:
+    """Text uppdelad i stycken efter HTML-strukturen (kursiv text o.d. hålls ihop med resten av stycket).
+    Länkar där biljett(href) är sant ersätts med en markör [[BILJETT:href]] på egen rad."""
+    node = BeautifulSoup(str(node), "html.parser")
+    for t in node(["script", "style", "noscript"]):
+        t.decompose()
+    if biljett:
+        for a in node.find_all("a", href=True):
+            if biljett(a["href"]):
+                a.replace_with(f"{STYCKE}[[BILJETT:{a['href']}]]{STYCKE}")
+    for br in node.find_all("br"):
+        br.replace_with(STYCKE)
+    for t in node.find_all(BLOCK_TAGS):
+        t.insert_before(STYCKE)
+        t.insert_after(STYCKE)
+    return [clean(x) for x in node.get_text("").split(STYCKE) if clean(x)]
+
+
+def beskrivning_av(lines: list[str], max_tecken: int = 2500) -> str | None:
+    lines = [l for l in lines if not BILJETT_RE.fullmatch(l)]
+    # Bort med korta rader på slutet som inte är meningar (fotografens namn, "i samarbete med" före loggor)
+    while len(lines) > 1 and len(lines[-1]) < 45 and not re.search(r"[.!?)”\"]$", lines[-1]):
+        lines.pop()
+    text = "\n".join(lines).strip()
+    if len(text) < 20:
+        return None
+    if len(text) > max_tecken:
+        cut = text[:max_tecken]
+        slut = max(cut.rfind(". "), cut.rfind(".\n"), cut.rfind("! "), cut.rfind("? "))
+        text = (cut[: slut + 1] if slut > max_tecken // 2 else cut.rsplit(" ", 1)[0]) + " …"
+    return text
 
 
 def parse_date(text: str) -> date | None:
@@ -162,6 +202,7 @@ def laholm() -> list[Konsert]:
                 pris=clean(e.get("cost", "")) or None,
                 lank=e.get("url"),
                 festival=festival_of(e.get("description", "")),
+                beskrivning=beskrivning_av(block_lines(e.get("description", ""))),
             ))
         next_url = data.get("next_rest_url")
     return out
@@ -204,7 +245,37 @@ def varberg() -> list[Konsert]:
     if not out:
         log("varberg: inga kort med länkar, provar API + sidtext")
         out = varberg_fallback(base, soup)
+    for k in out:
+        varberg_detaljer(k)
     return out
+
+
+def varberg_detaljer(k: Konsert) -> None:
+    """Beskrivningen och en ev. direktlänk till Tickster från konsertens egen sida."""
+    if not k.lank:
+        return
+    try:
+        det = soup_of(k.lank)
+    except requests.RequestException as e:
+        log("varberg: kunde inte hämta", k.lank, e)
+        return
+    main = det.find("article") or det.find("main") or det.body or det
+    tick = next((a["href"] for a in main.find_all("a", href=True) if "tickster" in a["href"]), None)
+    if tick:
+        k.extra["biljetter"] = tick
+    lines = block_lines(main)
+    # Texten börjar efter raden med klockslaget och lokalen, och slutar vid "Biljett"/"Tillbaka ..."
+    start = next((i + 1 for i, l in enumerate(lines) if re.match(r"kl\.?:?\s*\d", l, re.I)), 0)
+    if start and start < len(lines) and k.lokal and norm(lines[start]) == norm(k.lokal):
+        start += 1
+    body = []
+    for l in lines[start:]:
+        if re.fullmatch(r"(biljett(er)?|tillbaka till generalprogrammet)", l, re.I):
+            break
+        if norm(l) == norm(k.titel) and not body:
+            continue
+        body.append(l)
+    k.beskrivning = beskrivning_av(body)
 
 
 def norm(s: str) -> str:
@@ -307,15 +378,21 @@ def falkenberg() -> list[Konsert]:
                 h = det.find(re.compile(r"^h[1-3]$"))
                 titel = clean(h.get_text(" ")) if h else None
             festival = festival_of(card_text + det_text)
+            # Beskrivningen: allt efter lokalraden (Argus ...)
+            blines = block_lines(det.body or det)
+            i = next((i for i, l in enumerate(blines) if re.search(r"Argus", l)), None)
+            beskrivning = beskrivning_av(blines[i + 1:]) if i is not None else None
         except requests.RequestException as e:
             log("kunde inte hämta detaljsida", href, e)
             festival = festival_of(card_text)
+            beskrivning = None
 
         if not d:
             log("inget datum för", href)
             continue
         out.append(Konsert("Falkenberg", titel or "(okänd titel)", d.isoformat(), tid,
-                           lokal or "Argus, Falkenberg", lank=href, festival=festival))
+                           lokal or "Argus, Falkenberg", lank=href, festival=festival,
+                           beskrivning=beskrivning))
     return out
 
 
@@ -334,6 +411,7 @@ def halmstad() -> list[Konsert]:
             continue
         nortic = next((a["href"] for a in soup.find_all("a", href=True) if "nortic.se" in a["href"]), None)
         lines = text_lines(soup.body or soup)
+        blines = block_lines(soup.body or soup, biljett=lambda h: "nortic.se/ticket/show" in h)
         for i, ln in enumerate(lines):
             # Datumrader ser ut som 'tis 8 dec kl 15:00 2026 ...'
             if not (DATE_RE.search(ln) and TIME_RE.search(ln)):
@@ -363,10 +441,35 @@ def halmstad() -> list[Konsert]:
                     titel = nxt
                     break
             log("halmstad rad:", lines[max(0, i - 1):i + 4])
+            beskrivning, egen_biljett = halmstad_detaljer(blines, d, tid, lokal, titel)
+            biljett = egen_biljett or nortic
             out.append(Konsert("Halmstad", titel or "(okänd titel)", d.isoformat(), tid,
                                lokal or None, lank=url,
-                               extra={"biljetter": nortic} if nortic else {}))
+                               extra={"biljetter": biljett} if biljett else {},
+                               beskrivning=beskrivning))
     return out
+
+
+def halmstad_detaljer(blines: list[str], d: date, tid: str | None, lokal: str | None,
+                      titel: str | None) -> tuple[str | None, str | None]:
+    """Texten under konserten på programsidan och dess egen biljettlänk (Nortic) om den finns.
+    Konserterna står efter varandra: '#1', datumrad, lokal, titel, text ..., 'Biljettlänk', bildtext, '#2' ..."""
+    start = next((j for j, l in enumerate(blines)
+                  if DATE_RE.search(l) and parse_date(l) == d and parse_time(l) == tid), None)
+    if start is None:
+        return None, None
+    body, biljett = [], None
+    for l in blines[start + 1:]:
+        m = BILJETT_RE.fullmatch(l)
+        if m:
+            biljett = m.group(1)
+            break
+        if re.fullmatch(r"#\d+", l) or l.lower().startswith("foto:") or (DATE_RE.search(l) and TIME_RE.search(l)):
+            break
+        if not body and l in (lokal, titel):
+            continue
+        body.append(l)
+    return beskrivning_av(body), biljett
 
 
 # ---------- huvudprogram ----------
