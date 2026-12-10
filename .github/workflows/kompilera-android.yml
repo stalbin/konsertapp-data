@@ -1,8 +1,10 @@
-# Kompilerar Android-appen Konserter i Halland hos GitHub (debug, osignerad) för att kontrollera att koden bygger.
-# Startas för hand: Actions → "Kompilera Android-appen" → Run workflow. Den osignerade APK:n finns under "Artifacts".
-# Den signerade versionen till Google Play byggs som förut i Android Studio med uppladdningsnyckeln.
+# Bygger Android-appen Konserter i Halland hos GitHub: en signerad app-release.aab för Google Play.
+# Startas för hand: Actions → "Bygg Android-appen" → Run workflow. Färdig fil under körningen, "Artifacts" → app-release.
 # Koden hämtas från det privata repot stalbin/konsertapp med CODE_DEPLOY_KEY.
-name: Kompilera Android-appen
+# Signeringen kräver fyra hemligheter i det här repot: KEYSTORE_BASE64 (konsertapp.jks som base64),
+# KEYSTORE_PASSWORD, KEY_ALIAS och KEY_PASSWORD.
+# versionCode = körningens nummer + 1 (Play kräver ett högre nummer för varje uppladdning).
+name: Bygg Android-appen
 
 on:
   workflow_dispatch:
@@ -11,7 +13,7 @@ permissions:
   contents: read
 
 jobs:
-  kompilera:
+  bygg:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -26,12 +28,34 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Kompilera
+      - name: Uppladdningsnyckeln
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
+          for v in KEYSTORE_BASE64; do [ -n "${!v}" ] || { echo "::error::Hemligheten $v saknas"; exit 1; }; done
+          echo "$KEYSTORE_BASE64" | tr -d ' \n\r' | base64 --decode > "$RUNNER_TEMP/upload.jks"
+
+      - name: Bygg app-release.aab
+        env:
+          KEYSTORE_FILE: ${{ runner.temp }}/upload.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          export VERSION_CODE=$((RUN_NUMBER + 1))
+          echo "versionCode $VERSION_CODE"
           chmod +x gradlew
-          ./gradlew --no-daemon assembleDebug
+          ./gradlew --no-daemon bundleRelease
+          # Kontrollera att paketet verkligen är signerat
+          jarsigner -verify app/build/outputs/bundle/release/app-release.aab | tail -1
+
+      - name: Ta bort nyckeln
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: android-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: app-release
+          path: app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error

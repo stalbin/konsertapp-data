@@ -4,7 +4,7 @@ name: Städa körningar
 
 on:
   workflow_run:
-    workflows: ["Bygg iOS-appen", "Kompilera Android-appen", "Hämta konserter"]
+    workflows: ["Bygg iOS-appen", "Bygg Android-appen", "Hämta konserter"]
     types: [completed]
   schedule:
     - cron: "47 4 * * *"
