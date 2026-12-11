@@ -53,11 +53,12 @@ jobs:
           xcodegen generate
           xcodebuild -version
 
+      # Testbygget (Debug): bara där finns skärmbildsläget (-screenshots); App Store-versionen byggs med Release nedan.
       - name: Bygg för simulatorn
         working-directory: kod/ios
         run: |
           set -o pipefail
-          xcodebuild -project KonserterHalland.xcodeproj -scheme KonserterHalland -configuration Release \
+          xcodebuild -project KonserterHalland.xcodeproj -scheme KonserterHalland -configuration Debug \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO build 2>&1 \
             | grep -vE '^(note:|\s*$)' | tail -n 200
@@ -84,7 +85,7 @@ jobs:
             --cellularMode active --cellularBars 4 --wifiBars 3 || true
           xcrun simctl spawn "$UDID" defaults write -g AppleLanguages -array sv
           xcrun simctl spawn "$UDID" defaults write -g AppleLocale sv_SE
-          xcrun simctl install "$UDID" build/Build/Products/Release-iphonesimulator/KonserterHalland.app
+          xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/KonserterHalland.app
           mkdir -p skarmbilder/butik
           # iOS visar egna notiser strax efter första starten (t.ex. om Apple Intelligence); vänta ut dem
           xcrun simctl launch "$UDID" se.konsertforeningarna.halland -screenshots
@@ -181,7 +182,7 @@ jobs:
           echo "Uppladdat bygge ${{ github.run_number }}. Det syns i TestFlight efter Apples behandling (oftast 5–30 minuter)."
 
       - name: Packa simulatorappen
-        working-directory: kod/ios/build/Build/Products/Release-iphonesimulator
+        working-directory: kod/ios/build/Build/Products/Debug-iphonesimulator
         run: zip -qr "$GITHUB_WORKSPACE/KonserterHalland-simulator.zip" KonserterHalland.app
 
       - uses: actions/upload-artifact@v4
