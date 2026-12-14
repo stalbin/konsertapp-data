@@ -20,7 +20,7 @@
     "tid": "19:00",
     "lokal": "Kulturhuset Najaden",
     "pris": null,
-    "lank": "https://www.halmstadskonsertforening.se/ekonomi/",
+    "lank": "https://www.halmstadskonsertforening.se/",
     "festival": null,
     "extra": {
       "biljetter": "https://nortic.se/ticket/show/368344"
@@ -43,7 +43,7 @@
     "forening": "Halmstad",
     "titel": "Ludwig van Beethoven",
     "datum": "2027-02-03",
-    "tid": "19:00",
+    "tid": "18:00",
     "lokal": "Kulturhuset Najaden, foajéscenen",
     "pris": null,
     "lank": "https://www.halmstadskonsertforening.se/ekonomi/",
@@ -217,7 +217,7 @@
     "extra": {
       "biljetter": "https://nortic.se/ticket/show/368352"
     },
-    "beskrivning": "Ludwig van Beethoven:\npianosonat nr 8 i c-moll, op. 13, \"Pathétique\"\npianosonat nr 32 i c-moll, op. 111 sannolikt även något mer, ev av annan tonsättare\nVår store pianofavorit Hans Pålsson kommer tillbaka och presenterar oss för Ludwig van Beethovens härliga pianosonat \"Pethétique\" och dessutom hans allra sista pianosonat, nr 32 i c-moll, op. 111. Den store giganten uppmärksammas överallt med tanke på att det våren 2027 är 200 år sedan han gick bort. 25 000 wienare följde kistan till graven. Vi flockas nu i Najaden."
+    "beskrivning": "Ludwig van Beethoven:\npianosonat nr 8 i c-moll, op. 13, \"Pathétique\"\npianosonat nr 32 i c-moll, op. 111 sannolikt även något mer, ev av annan tonsättare\nVår store pianofavorit Hans Pålsson kommer tillbaka och presenterar oss för Ludwig van Beethovens härliga pianosonat \"Pathétique\" och dessutom hans allra sista pianosonat, nr 32 i c-moll, op. 111. Den store giganten uppmärksammas överallt med tanke på att det våren 2027 är 200 år sedan han gick bort. 25 000 wienare följde kistan till graven. Vi flockas nu i Najaden."
   },
   {
     "forening": "Varberg",
